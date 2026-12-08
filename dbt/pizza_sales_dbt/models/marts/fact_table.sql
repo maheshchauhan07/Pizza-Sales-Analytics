@@ -1,9 +1,6 @@
 {{
     config(
-        materialized='incremental',
-        unique_key='sales_key',
-        incremental_strategy='merge',
-        on_schema_change='append_new_columns'
+        materialized='table'
     )
 }}
 
@@ -21,7 +18,3 @@ FROM {{ ref('stg_order_details') }} AS od
 INNER JOIN {{ ref('stg_orders') }} AS o ON od.order_id = o.order_id
 INNER JOIN {{ ref('stg_pizza') }} AS pz ON od.pizza_id = pz.pizza_id
 INNER JOIN {{ ref('dim_pizza') }} AS dp ON od.pizza_id = dp.pizza_id
-
-{% if is_incremental() %}
-WHERE od.order_details_id > (SELECT COALESCE(MAX(order_details_id), 0) FROM {{ this }})
-{% endif %}
