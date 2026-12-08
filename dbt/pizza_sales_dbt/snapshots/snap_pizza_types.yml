@@ -1,0 +1,11 @@
+snapshots:
+  - name: snap_pizza_types
+    relation: source('raw', 'pizza_types_raw')
+    config:
+      schema: snapshots
+      unique_key: pizza_type_id
+      strategy: check
+      check_cols:
+        - name
+        - category
+        - ingredients
