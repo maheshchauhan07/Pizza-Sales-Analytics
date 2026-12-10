@@ -75,13 +75,34 @@ Airflow and dbt run inside Docker containers built from a custom image, so the e
 # ⚙️ Pipeline Flow
 
 ## Step 1 — Data Ingestion
-Raw pizza sales data is ingested from **CSV files** into the **Snowflake RAW layer** using an Airflow DAG. Table creation is dynamically generated from a YAML config (`config/tables.yml`), so adding a new table or column requires no DAG code changes.
+Raw pizza sales data is ingested from **CSV files** into the **Snowflake RAW layer** using the [Airflow DAG](./dags/pizza_raw_data.py). Table creation is dynamically generated from a YAML config ([`config/tables.yml`](./config/tables.yml)), so adding a new table or column requires no DAG code changes:
+
+```yaml
+tables:
+  - name: orders
+    file: orders.csv           # CSV file in dags/data/
+    raw_table: orders_raw      # Raw table name in Snowflake
+    columns:
+       order_id: int
+       date: date
+       time: time
+
+  - name: order_details
+    file: order_details.csv
+    raw_table: order_details_raw
+    columns:
+       order_details_id: int
+       order_id: int
+       pizza_id: string
+       quantity: int
+  # ...pizza and pizza_types tables follow the same shape
+```
 
 ## Step 2 — Pipeline Orchestration
-The **Apache Airflow DAG** handles session setup, stage creation, dynamic RAW table creation, and loading CSVs via `PUT` + `COPY INTO`. Loads use `ON_ERROR = ABORT_STATEMENT`, so a malformed CSV row fails the task loudly instead of being silently skipped. Once ingestion completes, Airflow triggers a single `run_dbt` task that installs dbt's package dependencies (`dbt deps`), then hands off all transformation work to dbt (`dbt run` + `dbt test`).
+The [Apache Airflow DAG](./dags/pizza_raw_data.py) handles session setup, stage creation, dynamic RAW table creation, and loading CSVs via `PUT` + `COPY INTO`. Loads use `ON_ERROR = ABORT_STATEMENT`, so a malformed CSV row fails the task loudly instead of being silently skipped. Once ingestion completes, Airflow triggers a single `run_dbt` task that installs dbt's package dependencies (`dbt deps`), then hands off all transformation work to dbt (`dbt run` + `dbt test`).
 
 ## Step 3 — Transformation via dbt
-dbt builds the **STAGING** layer (type casting, trimming, cleaning) on top of the RAW tables, then builds the **MART** layer (star schema) on top of staging — all defined as version-controlled `.sql` model files instead of inline SQL strings. A custom `generate_schema_name` macro keeps STAGING and MART as genuinely separate Snowflake schemas.
+dbt builds the **STAGING** layer ([type casting, trimming, cleaning](./dbt/pizza_sales_dbt/models/staging)) on top of the RAW tables, then builds the **MART** layer ([star schema](./dbt/pizza_sales_dbt/models/marts)) on top of staging — all defined as version-controlled `.sql` model files instead of inline SQL strings. A custom [`generate_schema_name` macro](./dbt/pizza_sales_dbt/macros/get_custom_schema.sql) keeps STAGING and MART as genuinely separate Snowflake schemas.
 
 **Why dbt instead of raw SQL in the DAG:**
 - Transformation logic is modular, testable, and lives in its own layer
@@ -92,7 +113,7 @@ dbt builds the **STAGING** layer (type casting, trimming, cleaning) on top of th
 A **Star Schema data mart** is implemented containing one fact table and two dimension tables, optimized for analytics and BI workloads.
 
 ## Step 5 — Automated Data Quality Testing
-Instead of manual, after-the-fact SQL validation queries, the pipeline runs **13 automated dbt tests** on every execution:
+Instead of manual, after-the-fact SQL validation queries, the pipeline runs [**13 automated dbt tests**](./dbt/pizza_sales_dbt/models/marts/schema.yml) on every execution:
 
 | Category | Tests |
 |---|---|
@@ -115,7 +136,7 @@ Power BI dashboards visualize key metrics and insights, enabling **interactive e
 
 The warehouse follows a **Star Schema**, optimized for analytics and BI.
 
-## ⭐ Fact Table — fact_table
+## ⭐ Fact Table — [fact_table](./dbt/pizza_sales_dbt/models/marts/fact_table.sql)
 
 | Column     | Description              |
 | ---------- | ------------------------ |
@@ -128,7 +149,7 @@ The warehouse follows a **Star Schema**, optimized for analytics and BI.
 | revenue    | quantity × price         |
 | full_time  | Order time               |
 
-## 📅 Dimension Table — Date (dim_date)
+## 📅 Dimension Table — Date ([dim_date](./dbt/pizza_sales_dbt/models/marts/dim_date.sql))
 
 | Column      | Description       |
 | ----------- | ----------------- |
@@ -142,7 +163,7 @@ The warehouse follows a **Star Schema**, optimized for analytics and BI.
 | quarter     | Quarter           |
 | is_weekend  | Weekend indicator |
 
-## 🍕 Dimension Table — Pizza (dim_pizza)
+## 🍕 Dimension Table — Pizza ([dim_pizza](./dbt/pizza_sales_dbt/models/marts/dim_pizza.sql))
 
 | Column      | Description       |
 | ----------- | ----------------- |
@@ -261,6 +282,12 @@ docker-compose up -d
 - [`Pizza_ERD.pdf`](./Pizza_ERD.pdf) — entity relationship diagram
 - [`Pizza_data_model.pdf`](./Pizza_data_model.pdf) — data model documentation
 - [`pizza_dashboard_pictures.pdf`](./pizza_dashboard_pictures.pdf) — Power BI dashboard screenshots
+
+---
+
+# 📜 License
+
+This project is licensed under the [MIT License](./LICENSE).
 
 ---
 
